@@ -1,0 +1,68 @@
+import Lean
+
+/- Export the Mathlib-restricted subgraph reachable from any module-local theorem.
+   Inputs are trusted Lean 4.19.0 objects. Duplicates are emitted separately. -/
+open Lean
+
+abbrev Entries := Std.HashMap Name (List (Name × ConstantInfo))
+
+def add (m : Name) (md : ModuleData) (dict : Entries) : Entries := Id.run do
+  let mut d := dict
+  for c in md.constants do
+    let old := d.getD c.name []
+    d := d.insert c.name ((m,c) :: old)
+  return d
+
+def valueRefs (c : ConstantInfo) : Array Name :=
+  match c with
+  | .opaqueInfo v => v.value.getUsedConstants
+  | _ => (c.value?.map Expr.getUsedConstants).getD #[]
+
+def kind (c : ConstantInfo) : String :=
+  match c with
+  | .thmInfo _ => "thmInfo"
+  | .defnInfo _ => "defnInfo"
+  | .opaqueInfo _ => "opaqueInfo"
+  | _ => "other"
+
+def exportReach (d : Entries) (m : ModuleData) (label : String) : IO Unit := do
+  let mut todo : Array Name := #[]
+  let mut seen : Std.HashSet Name := {}
+  for c in m.constants do
+    if let .thmInfo _ := c then todo := todo.push c.name
+  while !todo.isEmpty do
+    let u := todo.back!
+    todo := todo.pop
+    if seen.contains u then continue
+    seen := seen.insert u
+    let entries := d.getD u []
+    if entries.isEmpty then throw <| IO.userError "missing entry"
+    for (home,c) in entries do
+      let v := (valueRefs c).filter d.contains
+      let t := c.type.getUsedConstants.filter d.contains
+      todo := todo ++ v ++ t
+      let row := #[label,u.toString,home.toString,kind c,toString v.size] ++
+        v.map Name.toString ++ t.map Name.toString
+      IO.println (String.intercalate "\t" row.toList)
+
+def main (args : List String) : IO Unit := do
+  let [p,q] := args | throw <| IO.userError "expected actual.olean split.olean"
+  initSearchPath (← findSysroot)
+  let (a,_) ← readModuleData p
+  let (b,_) ← readModuleData q
+  unless a.imports.map (·.module) == b.imports.map (·.module) do throw <| IO.userError "different imports"
+  let mut todo := a.imports.map (·.module)
+  let mut seen : Std.HashSet Name := {}
+  let mut d : Entries := {}
+  while !todo.isEmpty do
+    let m := todo.back!
+    todo := todo.pop
+    if m.getRoot != "Mathlib".toName || seen.contains m then continue
+    seen := seen.insert m
+    let (data,_) ← readModuleData (← findOLean m)
+    todo := todo ++ data.imports.map (·.module)
+    d := add m data d
+  unless seen.size == 1592 do throw <| IO.userError "wrong inventory"
+  let key := "Mathlib.Analysis.Normed.Lp.ProdLp".toName
+  exportReach (add key a d) a "actual"
+  exportReach (add key b d) b "split"

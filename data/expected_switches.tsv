@@ -1,0 +1,4 @@
+mode	unit	omitted1	omitted2	base_1	split_1	base_2	split_2
+T	name	le_add_self	nnnorm_zero	48	54	52	52
+T	name	self_le_add_left	nnnorm_zero	48	54	52	52
+T	name	self_le_add_right	nnnorm_zero	48	54	52	52

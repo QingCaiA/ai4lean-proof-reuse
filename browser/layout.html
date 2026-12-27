@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>证明复用 · Mathlib #24415 离线复算</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#192e38;--mid:#506773;--rule:#d2ddd9;--accent:#00695d;--pale:#e1f3ed}
+body{margin:0;background:#f7f8f5;color:var(--ink);font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1090px;padding:28px 36px 50px;margin:auto}
+.mast,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mast{font-size:13px;color:var(--accent);letter-spacing:1px;padding-bottom:15px;border-bottom:1px solid var(--rule)}
+h1{margin:31px 0 10px;font:700 clamp(26px,4vw,44px)/1.35 system-ui,sans-serif;letter-spacing:-.5px}
+h2{margin:30px 0 10px;font-size:21px}
+p{margin:8px 0 17px;color:var(--mid)}
+.run{margin:24px 0 15px;padding:17px 20px;background:var(--pale);color:var(--accent);border-radius:12px}
+.failure{color:#8c392c;background:#fae8dc}
+button{border:0;border-radius:7px;color:#fff;background:var(--accent);padding:10px 17px;font:600 15px system-ui;cursor:pointer;flex-shrink:0}
+button:disabled{opacity:.5;cursor:default}
+progress{display:block;width:100%;height:5px;accent-color:var(--accent);margin-top:12px}
+.box,details{border:1px solid var(--rule);background:white;border-radius:10px;margin:12px 0;overflow:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;font-size:15px}
+th,td{padding:10px 16px;border-bottom:1px solid #e4ebe8}
+tr:last-child td{border-bottom:0}
+th{background:#edf2ef;color:var(--mid);font-size:13px;font-weight:600}
+td:first-child,th:first-child,.left td,.left th{text-align:left}
+.name td:nth-child(4),.name td:nth-child(6),.score{color:var(--accent);font-weight:700}
+.label{display:inline-block;width:29px;text-align:center;margin-right:10px;background:var(--pale);color:var(--accent);border-radius:5px;font-weight:700}
+.note{font-size:14px;color:var(--mid)}
+.lead{border-left:3px solid var(--accent);padding-left:15px;font-size:17px;margin:22px 0}
+summary{cursor:pointer;padding:13px 16px;font-weight:600}
+.body{padding:0 16px 12px}
+code,pre{font:14px/1.65 Consolas,monospace;overflow-wrap:anywhere}
+pre{white-space:pre-wrap}
+footer{margin-top:25px;border-top:1px solid var(--rule);padding-top:12px}
+@media(max-width:680px){main{padding:18px 14px}.mast{font-size:11px}.run{padding:12px}.bar{font-size:14px}th,td{padding:8px 10px}button{padding:9px 12px}}
+</style>
+<main>
+ <header class="mast"><strong>AI4LEAN　/　证明复用</strong><span>MATHLIB #24415　·　C1</span></header>
+ <h1>拆开一个证明，哪些依赖会消失？</h1>
+ <p>同一份数学源码中，一个辅助定理同时证明两条不等式。把它拆成两个定理，再让调用者各取所需。这里从两份冻结的依赖图出发，逐个检查哪些定理名和文件仍然可达。</p>
+ <div class="run" id="panel"><div class="bar"><strong id="status" role="status" aria-live="polite">正在准备本地复算…</strong><button id="again" disabled>重新复算</button></div>
+ <progress id="progress" max="100" value="0"></progress></div>
+ <noscript>请启用 JavaScript 后用本地浏览器打开文件。</noscript>
+ <div class="note">数据和程序均已内嵌，无需联网。此页从提取后的图开始，Lean 源码编译与内核重放请使用配套 ZIP。</div>
+ <section id="results" hidden>
+  <div id="takeaway" class="lead"></div>
+  <h2>同一批推论，三种追踪方式</h2>
+  <div class="box"><table>
+   <thead><tr><th>路径与单位</th><th>拆分前</th><th>拆分后</th><th>减少</th><th>有变化的根</th><th>严格翻转 / 查询对</th></tr></thead>
+   <tbody id="table"></tbody>
+  </table></div>
+  <p class="note">前三个数字列只统计 12 条推论，每条推论对同一目标只计一次。变化范围检查全部 87 个公开根。查询排名固定使用其中 65 个在 T 下有外部目标的根。文件指外部定理所属的模块。</p>
+  <p><b>T</b>　仅沿定理之间的证明项引用。<br><b>V</b>　允许经过定义等其他声明，追踪可见的值引用。<br><b>E</b>　在 V 之上再加入类型中的引用。</p>
+  <details><summary id="changeTitle"></summary>
+   <table class="left"><thead><tr><th>路径</th><th>推论</th><th>变化</th><th>目标</th></tr></thead><tbody id="changes"></tbody></table>
+  </details>
+  <h2>一次排名翻转是怎样发生的？</h2>
+  <p>每次只缺一个定理名，其余目标均可供给。分数是仍能满足的根数，满分 65。下表中每行比较两个查询，两边的名次必须严格对调，平局不算。</p>
+  <div class="box"><table class="left"><thead><tr><th>省略 A</th><th>省略 B</th><th>拆分前 A 与 B</th><th>拆分后 A 与 B</th></tr></thead><tbody id="flips"></tbody></table></div>
+  <p class="note">这些查询由研究者事后构造。图上可达不意味着逻辑上必不可少，排名变化也不能直接说明真实检索效果。</p>
+ </section>
+ <details><summary>核对方法、输入指纹与源码出处</summary><div class="body">
+  <p>JavaScript 先核对 5 个文件的 SHA-256，再解压 c1 图，在原件与实验拆写件上逐根广度优先遍历。只计入有唯一归属的外部定理。随后枚举每组的全部无序查询对，最后逐项对照汇总、变化与翻转分数三张表。程序与数据一同分发，内嵌指纹用于检查文件完整性。</p>
+  <p>材料来自 <i>Measuring Proof Reuse Under Refactoring</i> 2026-12-26 修订稿。上游原件为 Mathlib #24415 子提交中的 ProdLp.lean，提交 <code>7b2ce893c6a4d241027e71ff2535a992ba7fc645</code>。拆写件为实验改动，上游代码未改。配套包内 data/README.md 记录提取条件与输入范围。</p>
+  <pre id="hash"></pre>
+ </div></details>
+ <details><summary>上游署名与许可 · Apache 2.0</summary><div class="body"><p>Mathlib ProdLp.lean copyright (c) 2023 Moritz Doll. All rights reserved. Original authors include Moritz Doll, Sébastien Gouëzel and Jireh Loreaux. The split variant is an experimental modification.</p>
+ <pre>__LICENSE__</pre></div></details>
+ <footer class="note">QingCaiA 发起研究 · OpenAI Codex 编写复算程序 · 本地计算不代表外部同行评审</footer>
+</main>
+<script id="fixture" type="application/json">__DATA__</script>
+<script>
+__COMPUTE__
+const get=id=>document.getElementById(id);
+const data=JSON.parse(get('fixture').textContent);
+const fmt=n=>n.toLocaleString('en-US');
+get('hash').textContent=Object.entries(data.hash).map(([key,value])=>key+'   '+value).join('\n');
+function render({totals,changes,flips}){
+  const delta=totals.filter(x=>x.unit==='name').map(r=>r.loss12).join('、');
+  get('takeaway').textContent='按 T、V、E 三种规则，12 条推论分别减少了 '+delta+' 条定理名关联。全部 87 个根所需的文件集合均保持不变。';
+  get('table').innerHTML=totals.map(r=>'<tr class="'+r.unit+'"><td><span class="label">'+r.mode+'</span>'+(r.unit==='name'?'定理名':'文件')+'</td><td>'+fmt(r.before12)+'</td><td>'+fmt(r.after12)+'</td><td>'+r.loss12+'</td><td>'+r.changed87+' / 87</td><td>'+r.strict65+' / '+fmt(r.pairs65)+'</td></tr>').join('');
+  get('changeTitle').textContent='展开查看全部 '+changes.length+' 条逐项变化';
+  get('changes').innerHTML=changes.map(r=>'<tr><td>'+r.mode+'</td><td><code>'+r.root+'</code></td><td>'+(r.direction==='removed'?'移除':'新增')+'</td><td><code>'+r.item+'</code></td></tr>').join('');
+  get('flips').innerHTML=flips.map(r=>'<tr><td><code>'+r.omitted1+'</code></td><td><code>'+r.omitted2+'</code></td><td>'+r.base_1+' &lt; '+r.base_2+'</td><td class="score">'+r.split_1+' &gt; '+r.split_2+'</td></tr>').join('');
+  get('results').hidden=false;
+}
+async function run(){
+  const show=(pct,msg)=>{get('progress').value=pct;get('status').textContent=msg};
+  get('panel').classList.remove('failure');
+  get('results').hidden=true;
+  get('again').disabled=true;
+  const start=performance.now();
+  try{
+    show(1,'正在开始复算…');
+    await new Promise(resolve=>setTimeout(resolve,35));
+    const result=await reproduce(data,async (pct,msg)=>{show(pct,msg);await new Promise(resolve=>setTimeout(resolve,24))});
+    render(result);
+    show(100,'核对通过　·　6 组结果、变化明细和翻转分数均一致　·　'+((performance.now()-start)/1000).toFixed(2)+' 秒');
+  }catch(e){
+    get('panel').classList.add('failure');show(0,'未通过　'+e.message);
+  }finally{get('again').disabled=false}
+}
+get('again').onclick=run;
+run();
+</script>
+</html>

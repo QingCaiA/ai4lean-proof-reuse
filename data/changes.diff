@@ -1,0 +1,74 @@
+--- Mathlib/Analysis/Normed/Lp/ProdLp.lean
++++ Mathlib/Analysis/Normed/Lp/ProdLp.lean
+@@ -381,33 +381,41 @@
+ attribute [local instance] WithLp.prodPseudoMetricAux
+ 
+ variable {α β} in
+-private theorem edist_proj_le_edist_aux [PseudoEMetricSpace α] [PseudoEMetricSpace β]
++private theorem bridge_fst [PseudoEMetricSpace α] [PseudoEMetricSpace β]
+     (x y : WithLp p (α × β)) :
+-    edist x.fst y.fst ≤ edist x y ∧ edist x.snd y.snd ≤ edist x y := by
++    edist x.fst y.fst ≤ edist x y := by
+   rcases p.dichotomy with (rfl | h)
+   · simp [prod_edist_eq_sup]
+   · have cancel : p.toReal * (1 / p.toReal) = 1 := mul_div_cancel₀ 1 (zero_lt_one.trans_le h).ne'
+     rw [prod_edist_eq_add (zero_lt_one.trans_le h)]
+-    constructor
+-    · calc
+-        edist x.fst y.fst ≤ (edist x.fst y.fst ^ p.toReal) ^ (1 / p.toReal) := by
+-          simp only [← ENNReal.rpow_mul, cancel, ENNReal.rpow_one, le_refl]
+-        _ ≤ (edist x.fst y.fst ^ p.toReal + edist x.snd y.snd ^ p.toReal) ^ (1 / p.toReal) := by
+-          gcongr
+-          simp only [self_le_add_right]
+-    · calc
+-        edist x.snd y.snd ≤ (edist x.snd y.snd ^ p.toReal) ^ (1 / p.toReal) := by
+-          simp only [← ENNReal.rpow_mul, cancel, ENNReal.rpow_one, le_refl]
+-        _ ≤ (edist x.fst y.fst ^ p.toReal + edist x.snd y.snd ^ p.toReal) ^ (1 / p.toReal) := by
+-          gcongr
+-          simp only [self_le_add_left]
++    calc
++      edist x.fst y.fst ≤ (edist x.fst y.fst ^ p.toReal) ^ (1 / p.toReal) := by
++        simp only [← ENNReal.rpow_mul, cancel, ENNReal.rpow_one, le_refl]
++      _ ≤ (edist x.fst y.fst ^ p.toReal + edist x.snd y.snd ^ p.toReal) ^ (1 / p.toReal) := by
++        gcongr
++        simp only [self_le_add_right]
++
++variable {α β} in
++private theorem bridge_snd [PseudoEMetricSpace α] [PseudoEMetricSpace β]
++    (x y : WithLp p (α × β)) :
++    edist x.snd y.snd ≤ edist x y := by
++  rcases p.dichotomy with (rfl | h)
++  · simp [prod_edist_eq_sup]
++  · have cancel : p.toReal * (1 / p.toReal) = 1 := mul_div_cancel₀ 1 (zero_lt_one.trans_le h).ne'
++    rw [prod_edist_eq_add (zero_lt_one.trans_le h)]
++    calc
++      edist x.snd y.snd ≤ (edist x.snd y.snd ^ p.toReal) ^ (1 / p.toReal) := by
++        simp only [← ENNReal.rpow_mul, cancel, ENNReal.rpow_one, le_refl]
++      _ ≤ (edist x.fst y.fst ^ p.toReal + edist x.snd y.snd ^ p.toReal) ^ (1 / p.toReal) := by
++        gcongr
++        simp only [self_le_add_left]
+ 
+ theorem prod_lipschitzWith_equiv_aux [PseudoEMetricSpace α] [PseudoEMetricSpace β] :
+     LipschitzWith 1 (WithLp.equiv p (α × β)) := by
+   intro x y
+   change max _ _ ≤ _
+   rw [ENNReal.coe_one, one_mul, sup_le_iff]
+-  exact edist_proj_le_edist_aux p x y
++  exact And.intro (bridge_fst p x y) (bridge_snd p x y)
+ 
+ theorem prod_antilipschitzWith_equiv_aux [PseudoEMetricSpace α] [PseudoEMetricSpace β] :
+     AntilipschitzWith ((2 : ℝ≥0) ^ (1 / p).toReal) (WithLp.equiv p (α × β)) := by
+@@ -554,11 +562,11 @@
+ 
+ theorem edist_fst_le [PseudoEMetricSpace α] [PseudoEMetricSpace β] (x y : WithLp p (α × β)) :
+     edist x.fst y.fst ≤ edist x y :=
+-  (edist_proj_le_edist_aux p x y).1
++  bridge_fst p x y
+ 
+ theorem edist_snd_le [PseudoEMetricSpace α] [PseudoEMetricSpace β] (x y : WithLp p (α × β)) :
+     edist x.snd y.snd ≤ edist x y :=
+-  (edist_proj_le_edist_aux p x y).2
++  bridge_snd p x y
+ 
+ theorem nndist_fst_le [PseudoMetricSpace α] [PseudoMetricSpace β] (x y : WithLp p (α × β)) :
+     nndist x.fst y.fst ≤ nndist x y := by
