@@ -61,7 +61,7 @@ def command(argv, cwd, env=None, reject=None):
         require(run.returncode != 0 and reject in out,
                 f"expected rejection containing {reject!r}, got {run.returncode}\n{out}")
     elif run.returncode != 0:
-        raise ValueError(f"{Path(argv[0]).name} failed ({run.returncode})\n{out}")
+        raise ValueError(f"{Path(argv[0]).name} {' '.join(argv[1:])} failed ({run.returncode})\n{out}")
     return out
 
 
@@ -114,6 +114,12 @@ def lean_run(exe, history):
         version = command([lean, "--version"], wd, env).splitlines()[-1]
         require("version 4.19.0," in version and "6caaee842e94" in version,
                 f"expected official Lean 4.19.0, got {version}")
+        # findSysroot inside Lean otherwise invokes a second 'lean' via PATH.
+        # A standalone release or elan proxy need not be on that path.
+        prefix = Path(command([lean, "--print-prefix"], wd, env))
+        require(prefix.is_absolute() and (prefix / "lib" / "lean" / "Std.olean").is_file(),
+                "selected Lean installation has no Std.olean")
+        env["LEAN_SYSROOT"] = str(prefix)
         print(version, flush=True)
 
         def invoke(*args, reject=None):
