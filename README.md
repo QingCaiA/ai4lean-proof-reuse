@@ -2,10 +2,9 @@
 
 [中文指南](README.zh-CN.md) · [Historical data](data/README.md) · [Lean example](Example.lean) · [CI](.github/workflows/verify.yml)
 
-**Does using one half of a proof make you depend on both halves?** In this
-two-client Lean example, tracing only theorems suggests two links
-vanish when a conjunction is split. Allowing definitions as intermediate
-steps brings one back. Counting files hides both changes.
+This project measures how refactoring changes proof dependencies in Lean. It follows value references between theorems (T), extends the search through the values of arbitrary declarations (V), or includes type references as well (E). Each traversal can be summarized by theorem name or by file.
+
+A small Lean project isolates the effect of splitting a conjunction. The historical calculation reproduces six summary rows from the archived Mathlib #24415 graph.
 
 This self-contained kit reproduces a small part of *Measuring Proof Reuse
 Under Refactoring* (local revision, 2026-12-26). It includes two original
@@ -49,7 +48,7 @@ Add `--json` for the complete lists including 22 mode-specific changes.
 This standalone command checks the graph, roots and result tables. The
 unified runner also checks the distribution manifest and runs tests.
 
-## Predict the tiny result before running
+## Dependency counts after splitting a conjunction
 
 Both endpoints come from [Facts.lean](Facts.lean). Compare the proof
 bodies in [Example.lean](Example.lean).

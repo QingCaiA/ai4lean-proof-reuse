@@ -1,14 +1,16 @@
-# 证明复用最小复现实验
+# Lean 证明重构与依赖计数
 
 [English](README.md) · [数据来源及表格定义](data/README.md) · [Lean 小例子](Example.lean)
 
-把“同时证明 A 和 B”改成“分别证明 A 和 B”，只用 A 的下游定理还会被算作依赖 B 吗？本实验用两个小证明演示原因，再从 Mathlib #24415 的冻结图复算修订稿中的一张表。
+本项目研究重构 Lean 证明后依赖计数的变化。T 只追踪定理间的值引用，V 允许经过任意声明的值，E 还包括类型引用。每种追踪方式都可以按定理名或文件统计。
 
-## 怎么运行
+小型 Lean 工程用于分析拆分合取命题的影响。历史复算使用 Mathlib #24415 的归档依赖图，核对《Measuring Proof Reuse Under Refactoring》2026 年 12 月 26 日本地修订稿中的六行汇总结果。
+
+## 运行方式
 
 解压到一个可写目录。三种方式可任选，直接运行完整检查就会包含 Python 数据复算。
 
-| 你想检查什么 | 操作 | 成功标志 |
+| 核对内容 | 操作 | 成功标志 |
 |---|---|---|
 | 不安装软件，先看历史数字 | 用新版 Edge、Chrome 或 Firefox 打开本地 [ProofReuse.html](ProofReuse.html)，开启 JavaScript | 显示“核对通过”，可展开变化明细 |
 | 用 Python 3.11 或以上版本独立复算图 | 在本目录运行 `python -I -B -X utf8 verify.py --data-only` | `PASS data-only` |
@@ -27,7 +29,7 @@ python -I -B -X utf8 verify.py --lean "D:\Tools\lean-4.19.0-windows\bin\lean.exe
 
 完整报告保存在 `results/full.json`，数据报告保存在 `results/data-only.json`。检查相应报告的 `status` 和 `mode`，成功退出码为 0。缺少 Lean 时完整模式会报错。单看翻转和分数可运行 `python -I -B -X utf8 historical.py`，加 `--json` 可查看逐条变动。这个独立入口只核对图、名单和结果表。
 
-## 先用两条定理看懂差异
+## 拆分合取命题前后的依赖计数
 
 [Facts.lean](Facts.lean) 里只有两个计分目标，分别证明 `n + 0 = n` 和 `0 + n = n`。它们都在同一个模块。打开 [Example.lean](Example.lean) 对照两种写法。
 
@@ -44,7 +46,7 @@ python -I -B -X utf8 verify.py --lean "D:\Tools\lean-4.19.0-windows\bin\lean.exe
 
 [ComponentLoss.lean](ComponentLoss.lean) 证明了一个一般判据。在同一归属映射下，如果新需求是旧需求的子集，文件集合保持不变，当且仅当每个被移除的名字所属的文件仍有保留下来的名字代表。[Separation.lean](Separation.lean) 讨论每次只缺一个标签的查询能区分什么。这两个文件从《证明重构下的复用度量》2026-12-26 本地修订稿逐字节复制。小例子是为本次复现新写的。
 
-## 再核对 Mathlib #24415
+## 复算 Mathlib #24415
 
 上游子提交中的一条辅助定理同时证明两个距离不等式。对照版本在隔离副本里把这条合取证明拆开。上游没有改动。两边此前提取的声明和有向边均在 c1 图中，网页和 Python 会重新计算可达集合。
 
@@ -56,7 +58,7 @@ python -I -B -X utf8 verify.py --lean "D:\Tools\lean-4.19.0-windows\bin\lean.exe
 
 三个口径下，逐根比较的文件集合全都不变。把定理名当作供给单位时，试着在 T 下只缺 `le_add_self`，能满足的根从 48 个增加到 54 个。只缺 `nnnorm_zero` 时始终能满足 52 个。两者顺序对调，形成一次严格翻转。平局不计入。分母始终采用原 T 口径有外部目标的 65 个根来构造查询，避免因换样本产生假差异。
 
-## 自动检查覆盖到哪里
+## 自动检查范围
 
 1. `SHA256SUMS` 检查分发内容。校验和用于发现改动，来源真实性还要靠可信渠道提供的外部摘要。请保留原包，另开副本做修改。
 2. Python 逐根搜索并用位集传播复查，比较分数组合并逐个复查得分变化的查询。网页用另一套 JavaScript 程序广度优先遍历、逐对枚举。两套程序共享同一冻结图，核对六行汇总、22 条按口径列出的变化和三对翻转的名称与分数。
